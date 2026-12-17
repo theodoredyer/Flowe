@@ -1,4 +1,7 @@
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return; // no exe resources to embed
+    }
     println!("cargo:rerun-if-changed=assets/flowe.ico");
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/flowe.ico"); // resource id 1, used for the window + taskbar too

@@ -2,7 +2,9 @@
 //! icon and (via `cargo run --bin mkicon`) the exe icon, so they all match.
 
 use tiny_skia::Pixmap;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::RECT;
+#[cfg(windows)]
 use windows_sys::Win32::Graphics::Gdi::*;
 
 use crate::draw::{fill, rounded_rect};
@@ -34,8 +36,16 @@ pub fn badge(size: u32, bg: [u8; 4], alpha: u8) -> Option<Pixmap> {
     Some(px)
 }
 
+#[cfg(not(windows))]
+fn glyph_mask(text: &str, size: i32, font_px: i32) -> Vec<u8> {
+    let mut mask = crate::text::glyph_mask(text, size as usize, font_px as f32);
+    center_ink(&mut mask, size as usize);
+    mask
+}
+
 /// Coverage mask (size x size) of `text` in Segoe UI Bold at `font_px`, with the ink centered.
 /// tiny-skia has no text, so GDI draws white-on-black and we read the result back.
+#[cfg(windows)]
 pub fn glyph_mask(text: &str, size: i32, font_px: i32) -> Vec<u8> {
     let n = (size * size) as usize;
     let mut mask = vec![0u8; n];

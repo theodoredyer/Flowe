@@ -4,7 +4,7 @@
 
 **Hold Ctrl+Win, talk, let go. Your words are pasted where your cursor is.**
 
-Local push-to-talk dictation for Windows, powered by NVIDIA Parakeet on your own GPU.<br>
+Local push-to-talk dictation for Windows (and [Linux](#linux)), powered by NVIDIA Parakeet on your own GPU.<br>
 No cloud, no account, no usage limits.
 
 <img src="docs/flow.gif" width="520" alt="The idle dash above the taskbar turns into a recording pill with a moving plasma visualization, locks hands-free, transcribes, and returns to idle">
@@ -59,7 +59,31 @@ The transcript also stays on the clipboard.
 **Dashboard** (opens on launch, or click the tray badge): pause/resume, recording history
 (double-click a row to copy it again), word counts and usage stats, indicator style, loader, sound pack and sounds on/off.
 
-## Install
+## Linux
+
+There's a Linux version too (X11, tested on a Steam Deck in desktop mode) with the same pill,
+visualizations, sounds and dashboard. What's different:
+
+- **One key instead of Ctrl+Win**, so it fits on a single button. Hold **F9** to talk, or tap it to
+  lock hands-free and press it again to stop. **Space** while holding also locks, **Esc** cancels.
+  Put another key in `~/.local/share/flowe/hotkey.txt` (e.g. `Ctrl+Alt+D`) and restart Flowe.
+- **Runs on the CPU** with the int8 model: ~650 MB to download and about 1 GB of RAM while loaded,
+  which is while you use it and for five minutes after. Files live in `~/.local/share/flowe/`.
+
+Building needs Rust, a C++ toolchain, and the ALSA and OpenSSL headers
+(`build-essential pkg-config libasound2-dev libssl-dev` on Debian/Ubuntu):
+
+```sh
+cargo build --release --bin flowe-linux
+./download-model.sh
+./install.sh --startup   # app menu entry, and start with the desktop; --uninstall removes both
+```
+
+SteamOS has no compiler, so build in a container whose glibc is no newer than the system's:
+`distrobox create --name flowe-build --image ubuntu:24.04`. On the Deck, set a back button to F9 in
+Steam's desktop layout. Run the tests with `cargo test --bin flowe-linux`.
+
+## Install (Windows)
 
 Building needs Rust and the MSVC build tools:
 `winget install Rustlang.Rustup Microsoft.VisualStudio.2022.BuildTools` (with the "Desktop development with C++" workload).

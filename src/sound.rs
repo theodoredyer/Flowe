@@ -7,6 +7,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
+#[cfg(windows)]
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
 const RATE: u32 = 44_100;
@@ -178,8 +179,11 @@ fn play(name: &str, wav: &'static [u8]) {
         return;
     }
     // SAFETY: SND_MEMORY reads the wav from this 'static buffer; SND_ASYNC returns immediately.
-    let ok = unsafe { PlaySoundW(wav.as_ptr().cast(), core::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
-    if ok == 0 {
+    #[cfg(windows)]
+    let ok = unsafe { PlaySoundW(wav.as_ptr().cast(), core::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) } != 0;
+    #[cfg(not(windows))]
+    let ok = crate::win::play_samples(RATE, decode(wav));
+    if !ok {
         crate::win::log(&format!("sound '{name}' failed to play"));
     }
 }

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 
+#[cfg(windows)]
 use ort::ep::DirectML;
 use ort::session::Session;
 use ort::session::builder::SessionBuilder;
@@ -21,8 +22,14 @@ const MAX_TOKENS_PER_STEP: usize = 10;
 const ENC_DIM: usize = 1024;
 const STATE_SIZE: usize = 2 * 640;
 
-pub const MODEL_FILES: [&str; 4] =
-    ["encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint-model.onnx", "vocab.txt"];
+const ENCODER: &str = if cfg!(windows) { "encoder-model.onnx" } else { "encoder-model.int8.onnx" };
+const DECODER: &str = if cfg!(windows) { "decoder_joint-model.onnx" } else { "decoder_joint-model.int8.onnx" };
+
+#[cfg(windows)]
+pub const MODEL_FILES: &[&str] = &[ENCODER, "encoder-model.onnx.data", DECODER, "vocab.txt"];
+/// Elsewhere the encoder runs on the CPU, so use the int8 export: same accuracy, half the RAM.
+#[cfg(not(windows))]
+pub const MODEL_FILES: &[&str] = &[ENCODER, DECODER, "vocab.txt"];
 
 pub struct Parakeet {
     pre: Session,
@@ -44,6 +51,24 @@ fn cpu_builder() -> Result<SessionBuilder, Error> {
     Ok(Session::builder()?.with_intra_threads(1)?.with_inter_threads(1)?)
 }
 
+#[cfg(windows)]
+fn encoder_builder() -> Result<SessionBuilder, Error> {
+    Ok(cpu_builder()?.with_execution_providers([DirectML::default().build()])?.with_memory_pattern(false)?)
+}
+
+/// CPU encoder. More than 4 threads is slower on a 4-core/8-thread machine like the Steam Deck.
+#[cfg(not(windows))]
+fn encoder_builder() -> Result<SessionBuilder, Error> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(4);
+    Ok(Session::builder()?
+        .with_intra_threads(threads)?
+        .with_inter_threads(1)?
+        // Threads busy-wait within a run (~25% faster) but not a moment after it.
+        .with_config_entry("session.force_spinning_stop", "1")?
+        // CPUs without VNNI (e.g. Zen 2) overflow in int8 matmuls otherwise, and the model hears nothing.
+        .with_config_entry("session.x64quantprecision", "1")?)
+}
+
 impl Parakeet {
     pub fn load(dir: &Path) -> Result<Self, Error> {
         let vocab_txt = std::fs::read_to_string(dir.join("vocab.txt"))?;
@@ -59,11 +84,8 @@ impl Parakeet {
         let blank = vocab.iter().position(|t| t == "<blk>").ok_or("no <blk> in vocab")?;
 
         let pre = cpu_builder()?.commit_from_memory(PREPROCESSOR)?;
-        let enc = cpu_builder()?
-            .with_execution_providers([DirectML::default().build()])?
-            .with_memory_pattern(false)?
-            .commit_from_file(dir.join("encoder-model.onnx"))?;
-        let dec = cpu_builder()?.commit_from_file(dir.join("decoder_joint-model.onnx"))?;
+        let enc = encoder_builder()?.commit_from_file(dir.join(ENCODER))?;
+        let dec = cpu_builder()?.commit_from_file(dir.join(DECODER))?;
         Ok(Self { pre, enc, dec, vocab, blank })
     }
 
